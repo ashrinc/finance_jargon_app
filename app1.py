@@ -3,7 +3,8 @@ import requests
 from PyPDF2 import PdfReader
 
 import faiss
-
+import numpy as np
+from sentence_transformers import SentenceTransformer
 
 from io import BytesIO
 
@@ -48,7 +49,7 @@ def build_faiss_index(pdf_text, model_name='all-MiniLM-L6-v2', chunk_size=200):
 
     dim = embeddings[0].shape[0]
     index = faiss.IndexFlatL2(dim)
-    index.add(np.array(embeddings))
+    index.add(np.array(embeddings, dtype=np.float32))
 
     return chunks, embeddings, index, embedder
 
@@ -57,7 +58,7 @@ def get_access_token(api_key):
     iam_url = "https://iam.cloud.ibm.com/identity/token"
     headers = {"Content-Type": "application/x-www-form-urlencoded"}
     data = {"apikey": api_key, "grant_type": "urn:ibm:params:oauth:grant-type:apikey"}
-    response = requests.post(iam_url, headers=headers, data=data)
+    response = requests.post(iam_url, headers=headers, data=data, timeout=30)
     if response.status_code == 200:
         return response.json()["access_token"]
     else:
@@ -81,15 +82,19 @@ def query_granite(prompt_text, access_token, project_id):
             "repetition_penalty": 1.1
         }
     }
-    response = requests.post(url, headers=headers, json=payload)
+    response = requests.post(url, headers=headers, json=payload, timeout=30)
     if response.status_code == 200:
         return response.json()["results"][0]["generated_text"]
     else:
         return f"⚠️ Error {response.status_code}: {response.text}"
 
 # ---- Secrets for IBM API ----
-api_key = st.secrets["IBM_API_KEY"]
-project_id = st.secrets["IBM_PROJECT_ID"]
+try:
+    api_key = st.secrets["IBM_API_KEY"]
+    project_id = st.secrets["IBM_PROJECT_ID"]
+except Exception as e:
+    st.error(f"Missing or invalid IBM API secrets: {e}")
+    st.stop()
 
 
 # ---- App UI ----
@@ -129,8 +134,9 @@ if st.button("Translate and Explain"):
         if pdf_context and index and embedder:
             try:
                 query_embedding = embedder.encode([input_text])
-                D, I = index.search(np.array(query_embedding), k=3)
-                top_chunks = [chunks[i] for i in I[0]]
+                k = min(3, len(chunks))
+                D, I = index.search(np.array(query_embedding, dtype=np.float32), k=k)
+                top_chunks = [chunks[i] for i in I[0] if i != -1]
                 rag_context = "\n".join(top_chunks)
                 context_prompt = f"\nRelevant context from document:\n{rag_context}\n"
             except Exception as e:
