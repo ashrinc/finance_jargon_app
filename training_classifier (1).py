@@ -7,8 +7,8 @@ Original file is located at
     https://colab.research.google.com/drive/12lWJTW4rAfWKij2MpQp5H-to_aJZJ9nj
 """
 
-!pip install -q tensorflow==2.12.0 keras==2.12.0
-!pip install -q transformers==4.31.0 datasets==2.12.0
+# !pip install -q tensorflow==2.12.0 keras==2.12.0
+# !pip install -q transformers==4.31.0 datasets==2.12.0
 
 import pandas as pd
 from datasets import Dataset
@@ -86,7 +86,7 @@ history = model.fit(
     epochs=1
 )
 
-/
+
 
 model.save_pretrained("./distilbert-financial-model")
 tokenizer.save_pretrained("./distilbert-financial-model")
